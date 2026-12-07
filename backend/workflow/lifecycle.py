@@ -48,7 +48,12 @@ def lot_health_snapshot(lot_id: int) -> dict[str, Any]:
         return {"ok": False}
     timeline = timeline_for_lot(lot_id)
     tension = tension_stats(lot_id)
-    vat = get_vat(lot["vat_code"]) if lot.get("vat_code") else None
+    source_vat_code = lot.get("origin_vat_code") or lot.get("vat_code")
+    raw_vat_code = lot.get("vat_code")
+    vat_code_conflict = (
+        raw_vat_code if source_vat_code and raw_vat_code != source_vat_code else None
+    )
+    vat = get_vat(source_vat_code) if source_vat_code else None
     blockers: list[str] = []
     if lot["moisture_pct"] > 7.5:
         blockers.append("含水偏高")
@@ -56,6 +61,8 @@ def lot_health_snapshot(lot_id: int) -> dict[str, Any]:
         blockers.append("色牢样未回")
     if not lot.get("dye_case_closed") and lot.get("status") in {"dyed", "wound", "finished"}:
         blockers.append("染程未结案")
+    if vat_code_conflict:
+        blockers.append("跨缸错挂待核")
     skew = upper_lower_skew_pct(lot.get("upper_meters"), lot.get("lower_meters"))
     risk = lot_risk_weight(
         float(lot["moisture_pct"]),
@@ -75,6 +82,8 @@ def lot_health_snapshot(lot_id: int) -> dict[str, Any]:
         "last_event": timeline[-1] if timeline else None,
         "tension": tension,
         "vat": vat,
+        "source_vat_code": source_vat_code,
+        "vat_code_conflict": vat_code_conflict,
         "blockers": blockers,
         "meters_label": format_meters_pair(lot.get("upper_meters"), lot.get("lower_meters")),
         "twist_grade": twist_grade(float(lot["target_twist_cpm"])),

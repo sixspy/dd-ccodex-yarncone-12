@@ -95,6 +95,12 @@
                 <span class="k">含水</span>
                 <span><span :class="moistureClass(detail.lot.moisture_pct)">{{ detail.lot.moisture_pct }}%</span></span>
                 <span class="k">染缸</span><span>{{ detail.lot.vat_code || '—' }}</span>
+                <span class="k">原缸</span><span>{{ detail.lot.source_vat_code || detail.lot.origin_vat_code || '—' }}</span>
+                <span class="k">缸号来源</span>
+                <span v-if="detail.lot.vat_code_conflict" class="badge badge-warn">
+                  台账写 {{ detail.lot.vat_code_conflict }}，已按原缸显示
+                </span>
+                <span v-else>台账与原缸一致</span>
                 <span class="k">络筒闸门</span>
                 <span>{{ detail.winding_gate.allowed ? '可上络筒' : detail.winding_gate.reason }}</span>
               </div>

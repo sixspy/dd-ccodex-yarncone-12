@@ -19,18 +19,21 @@ def load_seed(path: Path | None = None) -> dict[str, Any]:
         conn.execute("DELETE FROM dye_timeline")
         conn.execute("DELETE FROM tension_readings")
         conn.execute("DELETE FROM outbound_slips")
+        conn.execute("DELETE FROM vat_hang_rows")
+        conn.execute("DELETE FROM vat_hang_slips")
         conn.execute("DELETE FROM yarn_lots")
         conn.execute("DELETE FROM vat_registry")
         for vat in data.get("vats", []):
             conn.execute(
-                "INSERT INTO vat_registry(vat_code,capacity_kg,valve_feedback_ok,occupied_lot_id,occupied_since) "
-                "VALUES(?,?,?,?,?)",
+                "INSERT INTO vat_registry(vat_code,capacity_kg,valve_feedback_ok,occupied_lot_id,occupied_since,color_card) "
+                "VALUES(?,?,?,?,?,?)",
                 (
                     vat["vat_code"],
                     vat["capacity_kg"],
                     1 if vat.get("valve_feedback_ok", True) else 0,
                     None,
                     None,
+                    vat.get("color_card"),
                 ),
             )
         lot_id_map: dict[str, int] = {}
@@ -39,7 +42,7 @@ def load_seed(path: Path | None = None) -> dict[str, Any]:
             conn.execute(
                 "INSERT INTO yarn_lots(lot_code,color_name,fiber_blend,target_twist_cpm,moisture_pct,"
                 "colorfast_pending,archived,sale_grade,upper_meters,lower_meters,meters_txn_id,vat_code,"
-                "dye_case_closed,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "origin_vat_code,dye_case_closed,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     lot["lot_code"],
                     lot["color_name"],
@@ -53,6 +56,7 @@ def load_seed(path: Path | None = None) -> dict[str, Any]:
                     lot.get("lower_meters"),
                     lot.get("meters_txn_id"),
                     lot.get("vat_code"),
+                    lot.get("origin_vat_code", lot.get("vat_code")),
                     1 if lot.get("dye_case_closed", False) else 0,
                     lot["status"],
                     created,

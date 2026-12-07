@@ -53,7 +53,10 @@ def start_vat(vat: str, body: StartBody, _user=Depends(require_user)):
 @router.post("/{vat}/close")
 def close_vat(vat: str, body: CloseBody, _user=Depends(require_user)):
     actor = _user.get("display_name", "操作员")
-    return vat_svc.close_dye_case(vat, body.lot_id, actor)
+    try:
+        return vat_svc.close_dye_case(vat, body.lot_id, actor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.patch("/{vat}/valve")

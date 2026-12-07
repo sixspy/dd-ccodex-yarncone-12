@@ -74,6 +74,17 @@
     pendingCuts() {
       return request("/api/pending-cuts");
     },
+    postVatHang(id, vatCode, originVatCode) {
+      const body = { vat_code: vatCode };
+      if (originVatCode) body.origin_vat_code = originVatCode;
+      return request("/api/cones/" + id + "/vat-hang", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+    },
+    sourceTrace(id) {
+      return request("/api/cones/" + id + "/source-trace");
+    },
     postMeters(id, upper, lower) {
       return request("/api/cones/" + id + "/meters", {
         method: "POST",

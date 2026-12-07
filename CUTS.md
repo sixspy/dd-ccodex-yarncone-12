@@ -15,7 +15,7 @@
 | finished_missing_dual_stamp | 入成品缺染色加络筒双戳 |
 | wrong_dye_rollback_or_shadow | 错染须整缸回退或影子扣留择一 |
 | outbound_twist_prefill_before_print | 出库签未印前捻度栏禁预填 |
-| lot_cross_vat_wrong_hang | 纱批号跨缸错挂致错源 |
+| lot_cross_vat_wrong_hang | 纱批号跨缸错挂致错源（已实现：跨缸落影子挂缸笺，缸号栏零改，原缸核对相符后原子升正） |
 | dual_request_vat_occupancy | 双请求抢染缸占用 |
 | up_down_meters_same_transaction | 上筒米数与下筒米数须同笔对齐 |
 | dye_open_blocks_outbound_release | 染程未结案禁放行出库 |

@@ -22,6 +22,7 @@ class TwistBody(BaseModel):
 
 class VatHangBody(BaseModel):
     vat_code: str = Field(min_length=2, max_length=16)
+    origin_vat_code: str | None = Field(default=None, min_length=2, max_length=16)
 
 
 class DualStampBody(BaseModel):
@@ -50,7 +51,7 @@ def get_cone(lot_id: int, _user=Depends(require_user)):
     if not lot:
         raise HTTPException(status_code=404, detail="纱批不存在")
     gate = cone_svc.preview_winding_gate(lot_id)
-    return {"lot": lot, "winding_gate": gate}
+    return {"lot": cone_svc.public_lot_view(lot), "winding_gate": gate}
 
 
 @router.get("/{lot_id}/timeline")
@@ -58,6 +59,13 @@ def cone_timeline(lot_id: int, _user=Depends(require_user)):
     if not cone_svc.get_lot(lot_id):
         raise HTTPException(status_code=404, detail="纱批不存在")
     return {"lot_id": lot_id, "events": cone_svc.timeline_for_lot(lot_id)}
+
+
+@router.get("/{lot_id}/source-trace")
+def cone_source_trace(lot_id: int, _user=Depends(require_user)):
+    if not cone_svc.get_lot(lot_id):
+        raise HTTPException(status_code=404, detail="纱批不存在")
+    return cone_svc.trace_color_source(lot_id)
 
 
 @router.post("/{lot_id}/meters")
@@ -90,7 +98,15 @@ def patch_twist(lot_id: int, body: TwistBody, request: Request, _user=Depends(re
 def post_vat_hang(lot_id: int, body: VatHangBody, request: Request, _user=Depends(require_user)):
     user = require_user(request)
     try:
-        return cone_svc.attach_vat(lot_id, body.vat_code, user["display_name"])
+        return cone_svc.attach_vat(
+            lot_id,
+            body.vat_code,
+            user["display_name"],
+            role=user.get("role", "operator"),
+            origin_vat_code=body.origin_vat_code,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

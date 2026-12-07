@@ -31,6 +31,16 @@ docker compose up -d --build
 
 访问 http://127.0.0.1:13822/
 
+## 跨缸挂缸口径（F12）
+
+采用**口径乙**：跨缸错挂先写影子挂缸笺（`vat_hang_slips`），纱批缸号栏零改；
+只有挂缸目标等于纱批原缸、且与缸沿色卡相符时，才在同一 `BEGIN IMMEDIATE`
+事务里写正式挂缸行（`vat_hang_rows`）、升正缸号并追加时间线。
+
+- 甲缸 `VAT-A1` 缸沿色卡为深海苔；青瓷色 `YC-2604-01` 原缸 `VAT-B2`，只挂原缸。
+- 计划账号 `plan01` 的挂缸单原缸栏必填且须与原缸相符；只读账号 `view01` 不能改挂。
+- 出库签写入原缸缸号；`GET /api/cones/{id}/source-trace` 从签面缸号追回原缸。
+
 ## 测试
 
 ```bash
@@ -43,4 +53,4 @@ pytest -q
 
 ## 裁切口
 
-见根目录 `CUTS.md` 与 `backend/pending_cuts/`（15 条空桩规则）。
+见根目录 `CUTS.md` 与 `backend/pending_cuts/`（15 条规则登记，`lot_cross_vat_wrong_hang` 已实现）。

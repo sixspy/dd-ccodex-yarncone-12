@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
     password TEXT NOT NULL,
-    display_name TEXT NOT NULL
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'operator'
 );
 
 CREATE TABLE IF NOT EXISTS yarn_lots (
@@ -31,6 +32,7 @@ CREATE TABLE IF NOT EXISTS yarn_lots (
     lower_meters REAL,
     meters_txn_id TEXT,
     vat_code TEXT,
+    origin_vat_code TEXT,
     dye_case_closed INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL
@@ -53,7 +55,8 @@ CREATE TABLE IF NOT EXISTS vat_registry (
     capacity_kg REAL NOT NULL,
     valve_feedback_ok INTEGER NOT NULL DEFAULT 1,
     occupied_lot_id INTEGER,
-  occupied_since TEXT
+    occupied_since TEXT,
+    color_card TEXT
 );
 
 CREATE TABLE IF NOT EXISTS tension_readings (
@@ -74,15 +77,44 @@ CREATE TABLE IF NOT EXISTS outbound_slips (
     dye_stamp_ok INTEGER NOT NULL DEFAULT 0,
     cone_stamp_ok INTEGER NOT NULL DEFAULT 0,
     signed_at TEXT,
-    released INTEGER NOT NULL DEFAULT 0
+    released INTEGER NOT NULL DEFAULT 0,
+    vat_code TEXT
+);
+
+CREATE TABLE IF NOT EXISTS vat_hang_rows (
+    id INTEGER PRIMARY KEY,
+    lot_id INTEGER NOT NULL UNIQUE,
+    vat_code TEXT NOT NULL,
+    origin_vat_code TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    actor TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS vat_hang_slips (
+    id INTEGER PRIMARY KEY,
+    lot_id INTEGER NOT NULL,
+    requested_vat TEXT NOT NULL,
+    origin_vat TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'shadow',
+    created_at TEXT NOT NULL,
+    actor TEXT NOT NULL
 );
 '''
 
+# 旧库原地补列，避免历史 data/yarncone.db 缺列后静默写坏。
+_COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("users", "role", "TEXT NOT NULL DEFAULT 'operator'"),
+    ("yarn_lots", "origin_vat_code", "TEXT"),
+    ("outbound_slips", "vat_code", "TEXT"),
+    ("vat_registry", "color_card", "TEXT"),
+)
+
 
 def _connect(path: Path | None = None) -> sqlite3.Connection:
-    conn = sqlite3.connect(path or db_path(), check_same_thread=False)
+    conn = sqlite3.connect(path or db_path(), check_same_thread=False, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=10000")
     return conn
 
 
@@ -99,9 +131,30 @@ def session(path: Path | None = None) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+@contextmanager
+def write_session(path: Path | None = None) -> Iterator[sqlite3.Connection]:
+    """写事务：BEGIN IMMEDIATE 把并发挂缸串行化，避免双正式行/双占用。"""
+    conn = _connect(path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def init_db(path: Path | None = None) -> None:
     with session(path) as conn:
         conn.executescript(_SCHEMA)
+        for table, column, decl in _COLUMN_MIGRATIONS:
+            existing = {
+                r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            if column not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
 def utc_now() -> str:

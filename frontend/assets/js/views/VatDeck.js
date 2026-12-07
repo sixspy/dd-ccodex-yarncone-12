@@ -59,8 +59,9 @@
           <div v-for="v in vats" :key="v.vat_code" class="vat-tile" :class="{ occupied: v.occupied_lot_id }">
             <strong>{{ v.vat_code }}</strong>
             <div>容量 {{ v.capacity_kg }} kg</div>
+            <div>缸沿色卡 {{ v.color_card || '—' }}</div>
             <div>阀反馈 {{ v.valve_feedback_ok ? '正常' : '中断' }}</div>
-            <div v-if="v.occupied_lot">占用 {{ v.occupied_lot.lot_code }}</div>
+            <div v-if="v.occupied_lot">占用 {{ v.occupied_lot.lot_code }} · {{ v.occupied_lot.color_name }}</div>
             <div style="margin-top:10px;display:flex;gap:8px">
               <button class="btn btn-primary" @click="start(v)">开染程</button>
               <button class="btn" style="background:var(--cream-200)" @click="close(v)" v-if="v.occupied_lot_id">结案</button>

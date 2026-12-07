@@ -4,16 +4,18 @@ from __future__ import annotations
 from typing import Any
 
 from backend.cones.service import append_timeline_event, get_lot
-from backend.db import row_to_dict, session, utc_now
+from backend.db import row_to_dict, session, utc_now, write_session
 from backend.pending_cuts import dual_request_vat_occupancy
+from backend.pending_cuts import lot_cross_vat_wrong_hang
 from backend.pending_cuts import valve_feedback_blocks_dye_timer
 from backend.pending_cuts import wrong_dye_rollback_or_shadow
+from backend.vat_cards import color_card_source, color_matches_vat
 
 
 def list_vats() -> list[dict[str, Any]]:
     with session() as conn:
         rows = conn.execute(
-            "SELECT vat_code, capacity_kg, valve_feedback_ok, occupied_lot_id, occupied_since "
+            "SELECT vat_code, capacity_kg, valve_feedback_ok, occupied_lot_id, occupied_since, color_card "
             "FROM vat_registry ORDER BY vat_code"
         ).fetchall()
     out: list[dict[str, Any]] = []
@@ -46,17 +48,36 @@ def start_dye_cycle(
     lot = get_lot(lot_id)
     if not lot:
         raise ValueError("纱批不存在")
+    origin = lot.get("origin_vat_code") or lot.get("vat_code")
+    if origin and vat_code != origin:
+        raise ValueError(
+            f"{lot_cross_vat_wrong_hang.RULE_LABEL}：{lot['lot_code']} 原缸 {origin}，"
+            f"不得移入 {vat_code}，容量充足亦不可"
+        )
+    if not color_matches_vat(vat_code, lot["color_name"]):
+        card = color_card_source(vat_code)
+        raise ValueError(
+            f"{lot_cross_vat_wrong_hang.RULE_LABEL}：甲缸沿色卡为「{card['color_card']}」，"
+            f"与纱批色名「{lot['color_name']}」不符，停挂"
+        )
     if not vat.get("valve_feedback_ok"):
         stub = valve_feedback_blocks_dye_timer.check({"vat_code": vat_code})
         raise ValueError(valve_feedback_blocks_dye_timer.RULE_LABEL)
     occupancy_stub = dual_request_vat_occupancy.check(
         {"vat_code": vat_code, "lot_id": lot_id, "token": request_token}
     )
-    with session() as conn:
+    with write_session() as conn:
         row = conn.execute(
             "SELECT occupied_lot_id FROM vat_registry WHERE vat_code=?", (vat_code,)
         ).fetchone()
         if row and row["occupied_lot_id"] and int(row["occupied_lot_id"]) != lot_id:
+            raise ValueError(dual_request_vat_occupancy.RULE_LABEL)
+        # 已被别的缸占用则不得再挂（双请求抢同一批也不得双占）。
+        others = conn.execute(
+            "SELECT vat_code FROM vat_registry WHERE occupied_lot_id=? AND vat_code<>?",
+            (lot_id, vat_code),
+        ).fetchall()
+        if others:
             raise ValueError(dual_request_vat_occupancy.RULE_LABEL)
         conn.execute(
             "UPDATE vat_registry SET occupied_lot_id=?, occupied_since=? WHERE vat_code=?",
@@ -78,7 +99,16 @@ def start_dye_cycle(
 
 
 def close_dye_case(vat_code: str, lot_id: int, actor: str) -> dict[str, Any]:
-    with session() as conn:
+    lot = get_lot(lot_id)
+    if not lot:
+        raise ValueError("纱批不存在")
+    origin = lot.get("origin_vat_code") or lot.get("vat_code")
+    if origin and vat_code != origin:
+        raise ValueError(
+            f"{lot_cross_vat_wrong_hang.RULE_LABEL}：{lot['lot_code']} 原缸 {origin}，"
+            f"不得在 {vat_code} 结案"
+        )
+    with write_session() as conn:
         conn.execute(
             "UPDATE yarn_lots SET dye_case_closed=1, status=? WHERE id=?",
             ("dyed", lot_id),

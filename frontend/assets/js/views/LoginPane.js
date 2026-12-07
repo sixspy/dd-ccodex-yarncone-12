@@ -22,6 +22,7 @@
       <div class="login-card">
         <h2>络筒染色纱批台</h2>
         <p style="color:var(--muted);font-size:0.9rem">主从分栏 · 染程时间线</p>
+        <p style="color:var(--muted);font-size:0.8rem">yarn01 操作 / plan01 计划（原缸栏必填）/ view01 只读</p>
         <div class="field">
           <label>工号</label>
           <input v-model="username" autocomplete="username" />

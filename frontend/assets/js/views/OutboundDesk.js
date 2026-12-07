@@ -46,11 +46,12 @@
         </div>
         <div class="table-wrap">
           <table class="data">
-            <thead><tr><th>签号</th><th>纱批</th><th>捻度印</th><th>放行</th></tr></thead>
+            <thead><tr><th>签号</th><th>纱批</th><th>签面缸号</th><th>捻度印</th><th>放行</th></tr></thead>
             <tbody>
               <tr v-for="s in slips" :key="s.id">
                 <td>{{ s.slip_code }}</td>
                 <td>{{ s.lot_id }}</td>
+                <td>{{ s.vat_code || '—' }}</td>
                 <td>{{ s.twist_printed ? s.twist_value : '未印' }}</td>
                 <td>{{ s.released ? '是' : '否' }}</td>
               </tr>
